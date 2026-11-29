@@ -174,9 +174,9 @@ local function addExterior(self, z, world)
     local bdir = "assets/sw/yaoxi_v22/bridge/"
     local sh = makeSpriteScale(bdir .. "bridge_shadow.png", bx, by - 26, 1, 0.5, 0.5, 3)
     if sh then self.groundNode:addChild(sh) end
-    local abL = makeSpriteScale(bdir .. "bridge_abut_l.png", bx - 122, by + 2, 1, 0.5, 0.5, 4)
+    local abL = makeSpriteScale(bdir .. "bridge_abut_l.png", bx - 140, by - 46, 1, 0.5, 0.0, 4)
     if abL then self.groundNode:addChild(abL) end
-    local abR = makeSpriteScale(bdir .. "bridge_abut_r.png", bx + 122, by + 2, 1, 0.5, 0.5, 4)
+    local abR = makeSpriteScale(bdir .. "bridge_abut_r.png", bx + 140, by - 46, 1, 0.5, 0.0, 4)
     if abR then self.groundNode:addChild(abR) end
     local dk = makeSpriteScale(bdir .. "bridge_deck.png", bx, by - 58, 1, 0.5, 0.0, 5)
     if dk then self.groundNode:addChild(dk) end
