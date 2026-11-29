@@ -6,6 +6,7 @@ local Coast = require("data.coastal_layout")
 local Terrain = require("data.exterior_terrain")
 local Landmarks = require("data.exterior_landmarks")
 local Exterior = require("data.exterior_scenery")
+local YaoxiV22 = require("data.yaoxi_v22_layout")
 local okR4, R4Data = pcall(require, "data.r4_courtyard_data")
 if not okR4 or type(R4Data) ~= "table" or not R4Data.enabled then R4Data = nil end
 local okVil, VillageLayout = pcall(require, "data.village_layout")
@@ -30,7 +31,7 @@ World.ZONES = {
     h = (R4Data and R4Data.barnInterior.h) or 12,
     buildable = false,
   },
-  mountain = { id = "mountain", name = "瑶溪 · 玉石清流", w = #Terrain.mountain[1], h = #Terrain.mountain, buildable = false },
+  mountain = { id = "mountain", name = "瑶溪 · 玉石清流", w = YaoxiV22.w, h = YaoxiV22.h, buildable = false },
   beach = { id = "beach", name = "永昌堡 · 东海防潮岸线", w = #Terrain.beach[1], h = #Terrain.beach, buildable = false },
   temple_interior = { id = "temple_interior", name = "大雄宝殿", w = 24, h = 18, buildable = false },
   harbor = { id = "harbor", name = "寺前街 · 宋元枕河古街", w = #Terrain.harbor[1], h = #Terrain.harbor, buildable = false },
@@ -54,7 +55,7 @@ local terrainTypes = {
 }
 
 local function exteriorGrid(meta)
-  local tiles = Terrain[meta.id]
+  local tiles = (meta.id == "mountain" and YaoxiV22.terrain) or Terrain[meta.id]
   local grid = {}
   for gy = 1, meta.h do
     local row = tiles[meta.h - gy + 1]
@@ -147,6 +148,11 @@ function World:buildAllZones()
         local x, y = World.tileCenter(grove[i][1], grove[i][2])
         z.trunkColliders[#z.trunkColliders + 1] = { x = x, y = y + 6, rx = 7, ry = 4 }
       end
+    end
+    for _, tr in ipairs(scenery.v22Trees or {}) do
+      local x, y = World.tileCenter(tr[2], tr[3])
+      local isBamboo = tr[1]:find("bamboo") ~= nil
+      z.trunkColliders[#z.trunkColliders + 1] = { x = x, y = y + 6, rx = isBamboo and 6 or 8, ry = isBamboo and 4 or 5 }
     end
     for _, st in ipairs(scenery.structures or {}) do
       local x, y = World.tileCenter(st.gx, st.gy)
@@ -579,38 +585,30 @@ local function addStoneBridgeCrossings(z, scenery)
   end
 end
 
--- 瑶溪竹径、北山青石矿、东岸瓯窑工棚与山亭。
+-- 瑶溪 V22：112x88 五大功能区 + 三级真高程 (z=0/18/36) + 无缝桥台过渡
 function World:buildMountainZone()
   local meta = World.ZONES.mountain
   local z = {
     id = meta.id, name = meta.name, w = meta.w, h = meta.h, buildable = false,
     grid = exteriorGrid(meta),
-    spawn = { 40, 8 },
-    portals = {
-      { gx = 40, gy = 5, r = 1.8, to = "home", spawn = { 22, 61 }, label = "沿瑶溪土径下山 · 返回永昌古渡" },
-    },
-    npcs = {
-      {
-        id = "lin_kiln", name = "林窑师", role = "瑶溪瓯窑龙窑匠人", gx = 68, gy = 26,
-        emote = "sparkle", patrolSpan = 22,
-        app = { hairStyle = 5, hairColor = 5, skinColor = 3, shirtColor = 2, pantsColor = 1 },
-        say = "东岸这座依坡而建的瓯窑古龙窑，烧的正是温州缥瓷青釉！旁边的黄土坡盛产细腻瓷土，窑火正旺着呢！",
-      },
-      {
-        id = "zhu_woodman", name = "阿竹", role = "瑶溪山樵", gx = 44, gy = 17,
-        emote = "music", patrolSpan = 34,
-        app = { hairStyle = 1, hairColor = 1, skinColor = 3, shirtColor = 3, pantsColor = 2 },
-        say = "听见山风吹过竹梢和瀑布水声了吗？往西北是青石采场，过溪沿古石阶上去就是千佛石塔和观瀑凉亭！",
-      },
-    },
+    spawn = { YaoxiV22.spawn[1], YaoxiV22.spawn[2] },
+    portals = YaoxiV22.portals,
+    npcs = YaoxiV22.npcs,
   }
-  for _, row in ipairs(z.grid) do
-    for _, cell in ipairs(row) do
-      -- 底图的跨溪标记只代表桥的位置，以桥面走廊决定能否过水。
-      if cell.ground == "bridge" then cell.ground = "water" end
-    end
+  z.bridgeWalkZones, z.bridgeBlockZones = {}, {}
+  for _, br in ipairs(YaoxiV22.bridgeKits or {}) do
+    local bx, by = World.tileCenter(br.gx, br.gy)
+    -- 桥面走廊（贯穿两岸石桥台与拱桥中央）
+    z.bridgeWalkZones[#z.bridgeWalkZones + 1] = {
+      x1 = bx - 168, x2 = bx + 168,
+      y1 = by - 22,  y2 = by + 26,
+    }
+    -- 桥栏杆与桥洞封禁
+    z.bridgeBlockZones[#z.bridgeBlockZones + 1] = {
+      x1 = bx - 104, x2 = bx + 104,
+      y1 = by - 58,  y2 = by + 40,
+    }
   end
-  addStoneBridgeCrossings(z, Exterior.zones.mountain)
   self.zones.mountain = z
 end
 

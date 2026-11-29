@@ -216,23 +216,17 @@ function Atmosphere:configure(z, world)
   end
 
   if z.id == "mountain" then
-    -- 瑶溪：瀑布深潭仙气水雾 + 林间日光柱 + 碧溪星芒 + 山谷蝴蝶/蜻蜓 + 溪畔流萤
-    addBeam(48, 49, 108, 320, 0.3)
-    addBeam(39, 15, 76, 240, 1.4)
-    addBeam(66, 54, 92, 270, 2.2)
-    addBeam(24, 34, 72, 230, 3.5)
-    addBeam(69, 27, 82, 245, 4.1)
-    addMist(48, 44.5, 118, 46, 18)
-    addMist(54, 33.5, 65, 34, 6)
-    addMist(64, 51, 90, 36, 6)
-    addGlints({
-      { 46, 42 }, { 50, 41 }, { 54, 39 }, { 53, 35 }, { 52, 30 },
-      { 54, 25 }, { 56, 19 }, { 60, 14 }, { 65, 10 }, { 71, 6 },
-    })
-    addLamps({
-      { 40, 9.8, 30 }, { 64.6, 54.5, 36 }, { 73.2, 54.2, 36 },
-      { 70.2, 24.8, 38 }, { 9.5, 41.2, 30 },
-    })
+    local okV22, Y22 = pcall(require, "data.yaoxi_v22_layout")
+    if okV22 and type(Y22) == "table" and Y22.atmosphere then
+      local at = Y22.atmosphere
+      for _, b in ipairs(at.beams or {}) do addBeam(b[1], b[2], b[3], b[4], b[5]) end
+      for _, m in ipairs(at.mists or {}) do addMist(m[1], m[2], m[3], m[4], m[5]) end
+      addGlints(at.glints or {})
+      addLamps(at.lamps or {})
+    else
+      addBeam(48, 49, 108, 320, 0.3)
+      addMist(48, 44.5, 118, 46, 18)
+    end
   elseif z.id == "home" then
     addBeam(44, 58, 96, 280, 0.5)
     addBeam(59, 34, 84, 260, 1.8)

@@ -97,9 +97,12 @@ local stoneDeckProfile = {
   { 91, -17 }, { 105, -34 }, { 112, -34 }, { 144, 0 },
 }
 local exteriorArchZones = {}
+local exteriorElevZones = {}
+local exteriorStairZones = {}
 for _, zoneId in ipairs({ "harbor", "mountain" }) do
+  local scZone = ExteriorScenery.zones[zoneId]
   local arches = {}
-  for _, br in ipairs(ExteriorScenery.zones[zoneId].bridges) do
+  for _, br in ipairs(scZone.bridges or {}) do
     local bx, by = World.tileCenter(br[1], br[2])
     arches[#arches + 1] = {
       x1 = bx - 144, x2 = bx + 144,
@@ -109,7 +112,32 @@ for _, zoneId in ipairs({ "harbor", "mountain" }) do
       taperBanks = zoneId == "mountain",
     }
   end
+  for _, br in ipairs(scZone.bridgeKits or {}) do
+    local bx, by = World.tileCenter(br.gx, br.gy)
+    arches[#arches + 1] = {
+      x1 = bx - 108, x2 = bx + 108,
+      y1 = by - 24, y2 = by + 28,
+      zMax = 11.0,
+    }
+  end
   exteriorArchZones[zoneId] = arches
+
+  local ezList, szList = {}, {}
+  for _, ez in ipairs(scZone.elevationZones or {}) do
+    ezList[#ezList + 1] = {
+      x1 = (ez.gx1 - 1) * T, y1 = (ez.gy1 - 1) * T,
+      x2 = ez.gx2 * T, y2 = ez.gy2 * T, z = ez.z or 18,
+    }
+  end
+  for _, sz in ipairs(scZone.stairZones or {}) do
+    szList[#szList + 1] = {
+      x1 = (sz.gx1 - 1) * T, y1 = (sz.gy1 - 1) * T,
+      x2 = sz.gx2 * T, y2 = sz.gy2 * T,
+      dir = sz.dir or "north_up", zLow = sz.zLow or 0, zHigh = sz.zHigh or 18,
+    }
+  end
+  exteriorElevZones[zoneId] = ezList
+  exteriorStairZones[zoneId] = szList
 end
 layeredWorld:setElevationZones(elevZones, stairZones, archZones)
 local groundDraw = S.draw(worldRoot, 12)
@@ -165,7 +193,7 @@ local function teleportTo(zoneId, spawnOverride)
   if bossRaid.active and zoneId ~= world.zoneId then bossRaid:reset() end
   world.zoneId = zoneId
   if exteriorArchZones[zoneId] then
-    layeredWorld:setElevationZones({}, {}, exteriorArchZones[zoneId])
+    layeredWorld:setElevationZones(exteriorElevZones[zoneId] or {}, exteriorStairZones[zoneId] or {}, exteriorArchZones[zoneId])
   elseif zoneId == "home" then
     layeredWorld:setElevationZones(elevZones, stairZones, archZones)
   else

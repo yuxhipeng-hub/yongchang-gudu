@@ -105,11 +105,12 @@ end
 
 local function addExterior(self, z, world)
   local scenery = Exterior.zones[z.id]
-  local terrainPath = scenery.terrainPrefix and (scenery.terrainPrefix .. (world:isLowTide() and "ebb" or "normal"))
-    or Exterior.ground .. z.id
-  local terrain = makeSpriteScale(terrainPath .. "_ground.png", 0, 0, 1, 0, 0, 0)
+  local terrainFile = scenery.ground
+    or ((scenery.terrainPrefix and (scenery.terrainPrefix .. (world:isLowTide() and "ebb" or "normal"))
+        or Exterior.ground .. z.id) .. "_ground.png")
+  local terrain = makeSpriteScale(terrainFile, 0, 0, 1, 0, 0, 0)
   assert(terrain and terrain.width == z.w * World.TILE and terrain.height == z.h * World.TILE,
-    "Exterior terrain does not match the grid: " .. terrainPath)
+    "Exterior terrain does not match the grid: " .. tostring(terrainFile))
   self.groundNode:addChild(terrain)
   if scenery.westernGround then
     local west = makeSpriteScale(scenery.westernGround, z.visualWest, 0, 1, 0, 0, 0)
@@ -129,8 +130,10 @@ local function addExterior(self, z, world)
     self.groundNode:addChild(sprite)
   end
   if z.id == "mountain" then
-    self.mountainWater = MountainWater.new(self.groundNode, z.h * World.TILE)
+    self.mountainWater = MountainWater.new(self.groundNode, z.h * World.TILE, scenery.waterfalls ~= nil)
   else
+    local terrainPath = scenery.terrainPrefix and (scenery.terrainPrefix .. (world:isLowTide() and "ebb" or "normal"))
+      or Exterior.ground .. z.id
     for f = 0, 7 do
       local frame = makeTileNode(terrainPath .. "_water.tmx", "Surface_" .. f, 1, 1)
       assert(frame, "Missing water animation for " .. terrainPath)
@@ -138,6 +141,90 @@ local function addExterior(self, z, world)
       if scenery.waterOpacity then frame.opacity = scenery.waterOpacity end
       self.groundNode:addChild(frame)
       self.waterFrames[f + 1] = frame
+    end
+  end
+  -- 瑶溪 V22：三段式对齐动画瀑布帧（相位 0/1 无抖动循环 + 潭底白沫呼吸）
+  self.v22Waterfalls = {}
+  for idx, wf in ipairs(scenery.waterfalls or {}) do
+    local x, y = World.tileCenter(wf.gx, wf.gy)
+    local sprites = {}
+    for fi, fpath in ipairs(wf.frames) do
+      local sp = makeSpriteScale(fpath, x, y, 1, 0.5, 0.5, wf.order or 5)
+      if sp then
+        sp.visible = (fi == 1)
+        self.groundNode:addChild(sp)
+        sprites[#sprites + 1] = sp
+      end
+    end
+    if #sprites > 0 then
+      self.v22Waterfalls[#self.v22Waterfalls + 1] = {
+        sprites = sprites, pulse = wf.pulse, phase = idx * 0.85, baseY = y,
+      }
+    end
+  end
+  -- 瑶溪 V22：岸边湿石融合补片
+  for _, spPt in ipairs(scenery.shorePatches or {}) do
+    local x, y = World.tileCenter(spPt[1], spPt[2])
+    local sp = makeSpriteScale("assets/sw/yaoxi_v22/bridge/bridge_shore_patch.png", x, y, 1, 0.5, 0.5, 3)
+    if sp then self.groundNode:addChild(sp) end
+  end
+  -- 瑶溪 V22：青石拱桥三段无缝过渡套件（桥影水纹 + 左右压岸石桥台 + 拱桥面 + 前景雕花栏杆）
+  for _, br in ipairs(scenery.bridgeKits or {}) do
+    local bx, by = World.tileCenter(br.gx, br.gy)
+    local bdir = "assets/sw/yaoxi_v22/bridge/"
+    local sh = makeSpriteScale(bdir .. "bridge_shadow.png", bx, by - 26, 1, 0.5, 0.5, 3)
+    if sh then self.groundNode:addChild(sh) end
+    local abL = makeSpriteScale(bdir .. "bridge_abut_l.png", bx - 122, by + 2, 1, 0.5, 0.5, 4)
+    if abL then self.groundNode:addChild(abL) end
+    local abR = makeSpriteScale(bdir .. "bridge_abut_r.png", bx + 122, by + 2, 1, 0.5, 0.5, 4)
+    if abR then self.groundNode:addChild(abR) end
+    local dk = makeSpriteScale(bdir .. "bridge_deck.png", bx, by - 58, 1, 0.5, 0.0, 5)
+    if dk then self.groundNode:addChild(dk) end
+    self:addSceneObj(makeSpriteScale(bdir .. "bridge_front_rail.png", bx, by - 58, 1, 0.5, 0.0, math.floor(10035 - by)))
+  end
+  -- 瑶溪 V22：统一 Hi-Bit 画风动态植物（trunk + WindFoliage 动态 canopy + 背后透视）
+  for idx, tr in ipairs(scenery.v22Trees or {}) do
+    local kind, gx, gy = tr[1], tr[2], tr[3]
+    local x, y = World.tileCenter(gx, gy)
+    local order = math.floor(10000 - y)
+    local prefix = "assets/sw/yaoxi_v22/flora/" .. kind
+    local isBamboo = kind:find("bamboo") ~= nil
+    local isWillow = kind:find("willow") ~= nil
+    local leafCol = kind:find("peach") and 0xffbfd4
+      or (kind:find("tallow") and 0xe07b3c
+      or (isBamboo and 0x8ad472 or nil))
+    local spTrunk = self:addSceneObj(makeSpriteScale(prefix .. "_trunk.png", x, y, 1, 0.5, 0.0, order))
+    if self.wind then
+      local cg = self.wind:addSwaySprite(self.objNode, {
+        texPath = prefix .. "_canopy.png", x = x, y = y, scale = 1.0,
+        anchorX = 0.5, anchorY = 0.0, order = order + 1,
+        cols = isBamboo and 4 or 6, rows = 5,
+        ampX = isWillow and 3.0 or (isBamboo and 2.8 or 2.2),
+        ampY = isWillow and 0.8 or 0.55,
+        freq = isBamboo and 1.65 or (isWillow and 1.25 or 1.4),
+        phase = idx * 0.83 + x * 0.01,
+        isBamboo = isBamboo, isWillow = isWillow,
+        emitLeaves = (idx % 2 == 0), leafColor = leafCol,
+      })
+      if cg and self.layered then
+        self.layered:registerOverhangNode(spTrunk and { cg, spTrunk } or cg, {
+          x1 = x - 44, y1 = y + 14, x2 = x + 44, y2 = y + 96, fade = 0.44,
+        })
+      end
+    end
+  end
+  -- 瑶溪 V22：统一 Hi-Bit 动态地被草花（走过柔弯拨开 + 叶颤花瓣）
+  for _, gf in ipairs(scenery.v22GroundFlora or {}) do
+    local kind, gx, gy = gf[1], gf[2], gf[3]
+    local x, y = World.tileCenter(gx, gy)
+    local path = "assets/sw/yaoxi_v22/flora/" .. kind .. ".png"
+    local petal = kind:find("camellia") and 0xf2687e
+      or (kind:find("wildflower") and 0xfff8e8
+      or (kind:find("calamus") and 0x76c470 or 0x62b462))
+    if self.flora then
+      self.flora:addCustomTuft(self.objNode, path, x, y, {
+        windAmp = 1.0, maxBend = 3.0, radius = 20, petal = petal,
+      })
     end
   end
   for _, wall in ipairs(scenery.walls or {}) do
@@ -465,6 +552,9 @@ function SpriteLayer:rebuild(z, world)
   end
   self.waterFrames = {}
   self.foamFrames = {}
+  self.v22Waterfalls = {}
+  self.v22WfClock = 0
+  self.v22WfIdx = 1
   self.mountainWater = nil
   self.waterIdx = 1
   self.waterClock = 0
@@ -1188,6 +1278,27 @@ end
 function SpriteLayer:update(dt, windMult, playerX, playerY)
   self.clock = self.clock + dt
   if self.mountainWater then self.mountainWater:update(dt) end
+  if self.v22Waterfalls and #self.v22Waterfalls > 0 then
+    self.v22WfClock = (self.v22WfClock or 0) + dt
+    if self.v22WfClock >= 0.28 then
+      self.v22WfClock = self.v22WfClock - 0.28
+      self.v22WfIdx = (self.v22WfIdx == 1) and 2 or 1
+      for _, wf in ipairs(self.v22Waterfalls) do
+        if #wf.sprites >= 2 then
+          wf.sprites[1].visible = (self.v22WfIdx == 1)
+          wf.sprites[2].visible = (self.v22WfIdx == 2)
+        end
+      end
+    end
+    for _, wf in ipairs(self.v22Waterfalls) do
+      if wf.pulse and wf.sprites[1] then
+        local sp = wf.sprites[1]
+        local beat = self.clock * 3.4 + wf.phase
+        sp.opacity = 0.72 + math.sin(beat) * 0.22
+        sp.position = V(sp.position.x, math.floor(wf.baseY + math.sin(beat * 0.8) * 1.6 + 0.5))
+      end
+    end
+  end
   if self.wind then
     self.wind:update(dt, windMult or 1.0, playerX, playerY)
   end

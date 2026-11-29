@@ -68,7 +68,15 @@ local function river(points, count, random)
   return { segments = segments, length = length, waves = waves }
 end
 
-function MountainWater.new(parent, mapHeight)
+local V22_LOWER = {
+  { 1824, 1280, 128, 36 }, { 1860, 1340, 96, 42 },
+  { 1888, 1410, 62, 54 }, { 1840, 1560, 66, 64 },
+  { 1848, 1780, 66, 66 }, { 1952, 2000, 62, 62 },
+  { 2064, 2220, 74, 70 }, { 2288, 2450, 88, 76 },
+  { 2580, 2670, 98, 80 }, { 2700, 2790, 90, 74 },
+}
+
+function MountainWater.new(parent, mapHeight, isV22)
   -- Keep the arrangement reproducible without consuming the game's random stream.
   local seed = 71631
   local function random()
@@ -78,20 +86,23 @@ function MountainWater.new(parent, mapHeight)
   local self = setmetatable({
     node = S.draw(parent, 3),
     height = mapHeight,
+    isV22 = isV22 or false,
     time = 0,
-    rivers = { river(UPPER, 22, random), river(LOWER, 123, random) },
+    rivers = isV22 and { river(V22_LOWER, 96, random) } or { river(UPPER, 22, random), river(LOWER, 123, random) },
     waterfall = {},
     foam = {},
   }, MountainWater)
-  for i = 1, 58 do
-    self.waterfall[i] = {
-      x = 1394 + random() * 242,
-      row = (i - 1 + random()) / 58 * 320,
-      speed = 181 + random() * 157,
-      length = 9 + random() * 28,
-      phase = random() * math.pi * 2,
-      bright = i % 3 ~= 0,
-    }
+  if not isV22 then
+    for i = 1, 58 do
+      self.waterfall[i] = {
+        x = 1394 + random() * 242,
+        row = (i - 1 + random()) / 58 * 320,
+        speed = 181 + random() * 157,
+        length = 9 + random() * 28,
+        phase = random() * math.pi * 2,
+        bright = i % 3 ~= 0,
+      }
+    end
   end
   return self
 end
@@ -171,12 +182,14 @@ local function drawFalls(self, dt)
 end
 
 local function drawPool(self)
+  local px0 = self.isV22 and 1824 or 1505
+  local py0 = self.isV22 and 1120 or 661
   for i = 0, 6 do
     local progress = (self.time * 0.56 + i * 0.173) % 1
     local alpha = rounded(math.sin(progress * math.pi) * (77 + i * 3))
     local radius = 15 + progress * 87
-    local x = 1505 + math.sin(i * 1.83) * 31 + 24 * progress
-    local y = self.height - (661 + i % 3 * 12 + 23 * progress)
+    local x = px0 + math.sin(i * 1.83) * 31 + 24 * progress
+    local y = self.height - (py0 + i % 3 * 12 + 23 * progress)
     local start = (i % 3) * 0.66 + 3.27
     for j = 0, 5 do
       local a = start + j * 0.19
