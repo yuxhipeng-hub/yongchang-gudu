@@ -127,7 +127,7 @@ function WindFoliage:addSwaySprite(parent, opts)
   local grid = Dora.Grid(texPath, cols, rows)
   if not grid then return nil end
   grid.filter = "Point"
-  local tintHex = opts.isBamboo and season.bambooTint or season.tint
+  local tintHex = opts.tint or (opts.isBamboo and season.bambooTint or season.tint)
   grid.color3 = S.ink(tintHex):toColor3()
 
   -- Dora.Grid 顶点默认以 (0,0) 为中心，读出真实纹理宽高以便精确对齐 Sprite 锚点
@@ -136,6 +136,7 @@ function WindFoliage:addSwaySprite(parent, opts)
   local texW = math.abs(br.x - tl.x)
   local texH = math.abs(tl.y - br.y)
   local sc = opts.scale or 1.0
+  local flipX = opts.flipX and -1 or 1
   local ax = opts.anchorX or 0.5
   local ay = opts.anchorY or 0.06
 
@@ -144,7 +145,7 @@ function WindFoliage:addSwaySprite(parent, opts)
   local oy = math.floor(opts.y + 0.5) + (0.5 - ay) * texH * sc
   local holder = Dora.Node()
   holder.position = V(ox, oy)
-  holder.scaleX, holder.scaleY = sc, sc
+  holder.scaleX, holder.scaleY = sc * flipX, sc
   if opts.order then holder.order = opts.order end
   holder:addChild(grid)
   parent:addChild(holder)
@@ -209,65 +210,75 @@ function WindFoliage:addSwaySprite(parent, opts)
     phase = opts.phase or (opts.x * 0.017 + opts.y * 0.011),
     isBamboo = opts.isBamboo or false,
     emitLeaves = opts.emitLeaves or false,
+    leafColorOverride = opts.leafColor,
     cx = holder.position.x,
     cy = holder.position.y,
     halfW = texW * sc * 0.44,
     halfH = texH * sc * 0.42,
-    leafTimer = 0.8,
+    leafTimer = 0.8 + ((opts.x * 0.03 + opts.y * 0.02) % 1.8),
   }
   self.items[#self.items + 1] = item
   return grid, holder
 end
 
-function WindFoliage:update(dt, windMult)
+function WindFoliage:update(dt, windMult, focusX, focusY)
   self.clock = self.clock + dt
   local season = self:currentSeason()
   local wm = (windMult or 1.0) * (season.windBase or 1.0)
   local t = self.clock
+  local cullDist = 960
 
   for _, item in ipairs(self.items) do
-    -- 主风波 + 次级阵风波 + 慢速阵风包络，模拟真实温州江畔自然风韵
-    local gustEnv = 0.72 + 0.28 * math.sin(t * 0.48 + item.phase * 0.6)
-    local effAmpX = item.ampX * wm * gustEnv
-    local effAmpY = item.ampY * wm * gustEnv
-
-    for iy = 1, item.rows + 1 do
-      local bxRow, byRow = item.baseX[iy], item.baseY[iy]
-      local wRow, nxRow, nyRow = item.weight[iy], item.normX[iy], item.normY[iy]
-      for ix = 1, item.cols + 1 do
-        local w = wRow[ix]
-        if w > 0.001 then
-          local nx, ny = nxRow[ix], nyRow[ix]
-          local primary = math.sin(t * item.freq + item.phase + nx * 1.9 - ny * 0.7)
-          local flutter = 0.38 * math.sin(t * (item.freq * 2.15) + item.phase * 1.7 + nx * 4.2 + ny * 2.8)
-          local rawDx = (primary + flutter) * effAmpX * w
-          local rawDy = (math.cos(t * (item.freq * 1.25) + item.phase + nx * 2.5) * 0.6 - math.abs(primary) * 0.22) * effAmpY * w
-          -- 0.5px 像素级量化：在保持丝滑随风摆动的同时避免像素毛边抖动
-          local dx = math.floor(rawDx * 2 + 0.5) * 0.5
-          local dy = math.floor(rawDy * 2 + 0.5) * 0.5
-          item.grid:setPos(ix, iy, V(bxRow[ix] + dx, byRow[ix] + dy))
-        end
+    local visible = true
+    if focusX and focusY then
+      if math.abs(item.cx - focusX) > cullDist or math.abs(item.cy - focusY) > cullDist then
+        visible = false
       end
     end
+    if visible then
+      -- 主风波 + 次级阵风波 + 慢速阵风包络，模拟真实温州江畔自然风韵
+      local gustEnv = 0.72 + 0.28 * math.sin(t * 0.48 + item.phase * 0.6)
+      local effAmpX = item.ampX * wm * gustEnv
+      local effAmpY = item.ampY * wm * gustEnv
 
-    -- 应季飘落叶片 / 花瓣 / 霜雪（轻量点缀，强化“风在吹”的真实活感！）
-    if item.emitLeaves and self.leafDraw then
-      item.leafTimer = item.leafTimer - dt * wm
-      if item.leafTimer <= 0 and #self.leaves < 10 then
-        item.leafTimer = 0.9 + ((math.sin(t * 7.3 + item.phase) + 1) * 0.65)
-        local rx = item.cx + (math.sin(t * 13.7 + #self.leaves * 2.3) * item.halfW * 0.82)
-        local ry = item.cy + item.halfH * (0.15 + 0.55 * ((math.cos(t * 5.1) + 1) * 0.5))
-        local useAccent = ((#self.leaves % 3) == 0)
-        self.leaves[#self.leaves + 1] = {
-          x = rx,
-          y = ry,
-          vx = 10 + 14 * wm,
-          vy = -12 - 6 * ((t * 3.1) % 1),
-          life = 0,
-          maxLife = 3.2 + ((t * 1.9) % 1.4),
-          phase = t * 4.3 + #self.leaves,
-          color = useAccent and season.leafAccent or season.leafColor,
-        }
+      for iy = 1, item.rows + 1 do
+        local bxRow, byRow = item.baseX[iy], item.baseY[iy]
+        local wRow, nxRow, nyRow = item.weight[iy], item.normX[iy], item.normY[iy]
+        for ix = 1, item.cols + 1 do
+          local w = wRow[ix]
+          if w > 0.001 then
+            local nx, ny = nxRow[ix], nyRow[ix]
+            local primary = math.sin(t * item.freq + item.phase + nx * 1.9 - ny * 0.7)
+            local flutter = 0.38 * math.sin(t * (item.freq * 2.15) + item.phase * 1.7 + nx * 4.2 + ny * 2.8)
+            local rawDx = (primary + flutter) * effAmpX * w
+            local rawDy = (math.cos(t * (item.freq * 1.25) + item.phase + nx * 2.5) * 0.6 - math.abs(primary) * 0.22) * effAmpY * w
+            -- 0.5px 像素级量化：在保持丝滑随风摆动的同时避免像素毛边抖动
+            local dx = math.floor(rawDx * 2 + 0.5) * 0.5
+            local dy = math.floor(rawDy * 2 + 0.5) * 0.5
+            item.grid:setPos(ix, iy, V(bxRow[ix] + dx, byRow[ix] + dy))
+          end
+        end
+      end
+
+      -- 应季飘落叶片 / 花瓣 / 霜雪（轻量点缀，强化“风在吹”的真实活感！）
+      if item.emitLeaves and self.leafDraw then
+        item.leafTimer = item.leafTimer - dt * wm
+        if item.leafTimer <= 0 and #self.leaves < 22 then
+          item.leafTimer = 0.75 + ((math.sin(t * 7.3 + item.phase) + 1) * 0.65)
+          local rx = item.cx + (math.sin(t * 13.7 + #self.leaves * 2.3) * item.halfW * 0.82)
+          local ry = item.cy + item.halfH * (0.15 + 0.55 * ((math.cos(t * 5.1) + 1) * 0.5))
+          local useAccent = ((#self.leaves % 3) == 0)
+          self.leaves[#self.leaves + 1] = {
+            x = rx,
+            y = ry,
+            vx = 10 + 14 * wm,
+            vy = -12 - 6 * ((t * 3.1) % 1),
+            life = 0,
+            maxLife = 3.2 + ((t * 1.9) % 1.4),
+            phase = t * 4.3 + #self.leaves,
+            color = item.leafColorOverride or (useAccent and season.leafAccent or season.leafColor),
+          }
+        end
       end
     end
   end

@@ -89,6 +89,15 @@ return {
         { 55.5, 21.0 }, -- 下游石拱桥（衔接入口右叉路与东岸）
         { 55.5, 37.5 }, -- 上游石拱桥（深潭出口处，衔接石阶底部）
       },
+      -- 温州瑶溪本土动态混交乔木（全树冠接入 WindFoliage 像素随风摇曳 + 落叶/落花 + 背后透视！）
+      trees = {
+        { "willow",       { 49.4, 35.2 }, { 58.4, 25.0 }, { 63.4, 13.8 } },
+        { "willow_small", { 46.8, 21.2 }, { 59.8, 17.6 } },
+        { "peach",        { 37.2, 13.6 }, { 42.8, 25.6 }, { 63.6, 34.8 } },
+        { "white_peach",  { 58.6, 40.2 }, { 19.6, 17.2 } },
+        { "camphor",      { 11.8, 16.4 }, { 15.6, 25.8 }, { 43.4, 15.8 }, { 69.2, 15.6 } },
+        { "tallow",       { 9.2, 27.6 },  { 36.2, 39.2 }, { 67.6, 10.6 } },
+      },
       structures = {
         -- 1. 南侧入口：竹木牌门（中间净空可通行）
         {
@@ -97,6 +106,7 @@ return {
           gx = 40.0, gy = 8.8, sill = 10,
           fadeBox = { -68, 28, 68, 130, 0.42 },
           pillars = { -46, 46 },
+          glows = { { -42, 68, 26, 30 }, { 42, 68, 26, 30 } },
         },
         -- 2. 东北高台右侧：灰瓦六角凉亭
         {
@@ -105,6 +115,7 @@ return {
           gx = 73.2, gy = 52.8, sill = 10,
           fadeBox = { -72, 34, 72, 154, 0.38 },
           bounds = { { -56, 12, 56, 52 } },
+          glows = { { 0, 74, 34, 34 } },
         },
         -- 3. 西北采石场平地最左侧：简易木棚
         {
@@ -114,24 +125,35 @@ return {
           fadeBox = { -66, 30, 66, 118, 0.40 },
           bounds = { { -56, 12, 56, 48 } },
         },
-        -- 4. 东岸草地：带灰瓦顶与侧边木棚架的开放式陶罐工棚
+        -- 4. 东岸明代温州非遗地标：依山坡层叠而上的【瓯窑阶梯古龙窑】
+        {
+          base = sw .. "mountain_landmarks/mountain_dragon_kiln.png",
+          gx = 71.8, gy = 28.0, sill = 18,
+          fadeBox = { -126, 86, 126, 290, 0.48 },
+          bounds = { { -108, 18, 108, 145 } },
+          glows = { { -78, 56, 54, 62 } },
+        },
+        -- 5. 东岸龙窑院口西南侧：青瓷晾坯与柴薪开放工棚
         {
           base = sw .. "mountain_landmarks/mountain_kiln_shed_base.png",
           roof = sw .. "mountain_landmarks/mountain_kiln_shed_roof.png",
-          gx = 70.2, gy = 23.6, sill = 12,
-          fadeBox = { -118, 36, 118, 150, 0.38 },
-          bounds = { { -108, 14, 108, 56 } },
+          gx = 63.8, gy = 20.6, scale = 0.84, sill = 10,
+          fadeBox = { -92, 30, 92, 126, 0.38 },
+          bounds = { { -84, 12, 84, 42 } },
         },
-        -- 5. 第四阶段亮点花树：瀑布水潭左下方岸边（白色花树）
+        -- 6. 瀑布碧潭西岸亮点花树（动态随风摇曳 + 素白花瓣飘落！）
         {
           base = sw .. "mountain_landmarks/mountain_white_blossom_base.png",
           roof = sw .. "mountain_landmarks/mountain_white_blossom_roof.png",
-          gx = 45.2, gy = 36.2, sill = 10,
+          gx = 45.4, gy = 36.0, sill = 10, swayRoof = true, leafColor = 0xfff8f0,
           fadeBox = { -72, 34, 72, 158, 0.38 },
           bounds = { { -16, 8, 16, 26 } },
         },
       },
       props = {
+        -- 瀑布碧潭西岸：明代瑶溪“玉石”摩崖石刻巨石（呼应“溪石皆玉色”典故！）
+        { sw .. "mountain_landmarks/mountain_yaoxi_stele.png", 42.2, 39.0, sill = 8,
+          fadeBox = { -40, 26, 40, 96, 0.42 }, collider = { 18, 9 } },
         -- 东北高台的苍松、灰瓦塔与凉亭沿石径分布。
         { sw .. "mountain_landmarks/mountain_ancient_pine_b.png", 61.6, 52.4, sill = 10,
           fadeBox = { -99, 27, 99, 176, 0.40 }, collider = { 17, 8 } },
@@ -166,9 +188,9 @@ return {
         { sw .. "mountain_landmarks/mountain_stone_rail_v.png", 78.2, 54.2, sill = 6 },
         { sw .. "mountain_landmarks/mountain_stone_rail_v.png", 78.2, 56.2, sill = 6 },
 
-        -- 第四阶段：岸边青苔大石（深潭周边与溪流两岸，避开两座桥头与石阶口）
+        -- 第四阶段：岸边青苔大石（深潭周边与溪流两岸，避开两座桥头、玉石碑与石阶口）
         { sw .. "mountain_landmarks/mountain_moss_rock_lg.png", 40.6, 42.2, sill = 8 },
-        { sw .. "mountain_landmarks/mountain_moss_rock_md.png", 42.4, 38.4, sill = 6 },
+        { sw .. "mountain_landmarks/mountain_moss_rock_md.png", 39.8, 37.8, sill = 6 },
         { sw .. "mountain_landmarks/mountain_moss_rock_lg.png", 50.8, 34.4, sill = 8 },
         { sw .. "mountain_landmarks/mountain_moss_rock_md.png", 49.6, 29.8, sill = 6 },
         { sw .. "mountain_landmarks/mountain_moss_rock_lg.png", 49.4, 24.8, sill = 8 },
@@ -235,6 +257,27 @@ return {
         { flora .. "flora_iris_reeds.png", 50.6, 27.4, sill = 4 },
         { flora .. "flora_iris_reeds.png", 59.8, 14.4, sill = 4 },
         { flora .. "flora_iris_reeds.png", 68.4, 8.8, sill = 4 },
+        -- 增补动态摇曳山茶花、野花丛与林间长草（走过会温柔拂开并飘起花瓣！）
+        { flora .. "flora_camellia.png", 38.4, 11.6, sill = 4 },
+        { flora .. "flora_camellia.png", 43.6, 34.4, sill = 4 },
+        { flora .. "flora_camellia.png", 63.2, 50.8, sill = 4 },
+        { flora .. "flora_wildflower_white.png", 46.8, 34.2, sill = 4 },
+        { flora .. "flora_wildflower_white.png", 26.8, 16.4, sill = 4 },
+        { flora .. "flora_wildflower_white.png", 68.8, 50.6, sill = 4 },
+        { flora .. "flora_wildflower_blue.png", 48.2, 23.4, sill = 4 },
+        { flora .. "flora_wildflower_blue.png", 21.0, 24.4, sill = 4 },
+        { flora .. "flora_wildflower_blue.png", 62.0, 31.2, sill = 4 },
+        { flora .. "flora_tall_grass.png", 44.2, 19.6, sill = 4 },
+        { flora .. "flora_tall_grass.png", 31.6, 15.2, sill = 4 },
+        { flora .. "flora_tall_grass.png", 58.6, 29.4, sill = 4 },
+        { flora .. "flora_tall_grass.png", 65.4, 18.2, sill = 4 },
+        -- 龙窑土坡南东边缘自然植栽衔接（柔化窑坡接地）
+        { flora .. "flora_shrub.png", 73.2, 27.6, sill = 6 },
+        { flora .. "flora_shrub.png", 75.4, 29.0, sill = 6 },
+        { flora .. "flora_fern.png", 74.2, 28.2, sill = 4 },
+        { flora .. "flora_tall_grass.png", 76.2, 29.8, sill = 4 },
+        { flora .. "flora_wildflower_white.png", 72.2, 26.8, sill = 4 },
+        { sw .. "mountain_landmarks/mountain_moss_rock_md.png", 76.4, 31.2, sill = 6 },
         table.unpack(require("data.mountain_vegetation")),
       },
     },

@@ -12,6 +12,7 @@ local SpriteLayer = require("systems.sprite_layer")
 local LayeredWorld = require("systems.layered_world")
 local PixelCharacter = require("systems.pixel_character")
 local BossRaid = require("systems.boss_raid")
+local Atmosphere = require("systems.atmosphere")
 local Creator = require("ui.character_creator")
 local HudUI = require("ui.hud_ui")
 
@@ -43,6 +44,7 @@ root:addChild(worldRoot)
 
 local layeredWorld = LayeredWorld.new(worldRoot)
 local spriteLayer = SpriteLayer.new(worldRoot, layeredWorld)
+local atmosphere = Atmosphere.new(layeredWorld.l5_lighting, root)
 local bossRaid = BossRaid.new(layeredWorld.l3_ysort)
 local playerActor = PixelCharacter.new(layeredWorld.l3_ysort, 1)
 
@@ -134,6 +136,8 @@ local player = {
   dir = "down",
   walkPhase = 0,
   swing = 0,
+  hopTimer = 0,
+  emoteIdx = 0,
   heldTool = nil,
 }
 
@@ -490,6 +494,21 @@ root:schedule(function(dt)
     if s then
       hud:say("四季更替预览：" .. s.name .. "（按 F6 继续切换）", 2.6)
     end
+  elseif not roomTransition and Keyboard:isKeyDown("F7") then
+    local m = atmosphere:cycleMode()
+    if m then
+      hud:say("光影氛围切换：" .. m.name .. "（按 F7 继续切换）", 2.6)
+    end
+  elseif not roomTransition and not hud.modal and Keyboard:isKeyDown("T") then
+    local playerEmotes = { "happy", "music", "heart", "sparkle", "lantern" }
+    player.emoteIdx = (player.emoteIdx % #playerEmotes) + 1
+    player.hopTimer = 0.34
+    spriteLayer:showEmote(player, playerEmotes[player.emoteIdx], 2.1, 38)
+    local greeted = spriteLayer:greetNearbyNpcs(player.x, player.y, 175)
+    playSfx("plant.wav")
+    if greeted > 0 then
+      hud:say("你欢快地挥手打招呼，附近 " .. greeted .. " 位街坊笑着回应了你！", 2.4)
+    end
   elseif not roomTransition and (Keyboard:isKeyDown("[") or Keyboard:isKeyDown("-")) then
     stepZoom(-1)
   elseif not roomTransition and (Keyboard:isKeyDown("]") or Keyboard:isKeyDown("=")) then
@@ -672,6 +691,7 @@ root:schedule(function(dt)
           player.x, player.y = World.tileCenter(prayerCushion[1], prayerCushion[2])
           player.dir = "up"
           prayerRemaining = prayerDuration
+          spriteLayer:showEmote(player, "sparkle", 2.2, 38)
           hud:say("你面向佛像，合掌一拜。", 2.2)
         end
       elseif nearBed then
@@ -695,6 +715,9 @@ root:schedule(function(dt)
       elseif nearFerry then
         hud:toggleModal("ferry")
       elseif nearNpc then
+        player.hopTimer = 0.24
+        spriteLayer:showEmote(player, nearNpc.shop and "sparkle" or "happy", 1.8, 38)
+        spriteLayer:reactNpc(nearNpc.id, nearNpc.shop and "happy" or nil)
         if nearNpc.shop then
           hud:toggleModal("shop")
         else
@@ -704,6 +727,8 @@ root:schedule(function(dt)
       elseif nearAnimal and spriteLayer.livestock then
         local amsg, gotProd = spriteLayer.livestock:interactNearest(player.x, player.y, inv, world.day)
         if amsg then
+          player.hopTimer = 0.28
+          spriteLayer:showEmote(player, gotProd and "sparkle" or "heart", 2.0, 38)
           if gotProd then saveGame(); playSfx("success.wav") else playSfx("plant.wav") end
           hud:say(amsg, 3.6)
         end
@@ -808,9 +833,12 @@ root:schedule(function(dt)
 
   if spriteLayer.dirty or spriteLayer.lastZone ~= z.id then
     spriteLayer:rebuild(z, world)
+    atmosphere:rebindWorldParent(layeredWorld.l5_lighting)
+    atmosphere:configure(z, world)
   end
   local windMult = world:isTyphoonDay() and 2.5 or (world:isTyphoonWarning() and 1.65 or 1.0)
   spriteLayer:update(dt, windMult, player.x, player.y)
+  atmosphere:update(dt, player.x, player.y, camX, camY, viewW, viewH, windMult, world)
   local rescued = bossRaid:update(dt, world, player, function(m, changed)
     hud:say(m, 3.6)
     if changed then
@@ -827,8 +855,10 @@ root:schedule(function(dt)
   playerActor:setTint(player.app and player.app.shirtColor or 1)
   local isMoving = not roomTransition and not hud.modal
     and (Keyboard:isKeyPressed("W") or Keyboard:isKeyPressed("S") or Keyboard:isKeyPressed("A") or Keyboard:isKeyPressed("D"))
+  player.hopTimer = math.max(0, (player.hopTimer or 0) - dt)
+  local playerHopY = player.hopTimer > 0 and math.floor(math.sin((player.hopTimer / 0.34) * math.pi) * 6 + 0.5) or 0
   local actorSortY = exteriorArchZones[z.id] and player.y or nil
-  playerActor:update(dt, player.x, player.y + elevZ, player.dir, isMoving, player.swing, player.heldTool, camZoom, actorSortY)
+  playerActor:update(dt, player.x, player.y + elevZ + playerHopY, player.dir, isMoving, player.swing, player.heldTool, camZoom, actorSortY or player.y)
   local bow = math.min(1, (prayerDuration - prayerRemaining) * 6, prayerRemaining * 6)
   playerActor.root.scaleY = 1 - 0.36 * bow
   layeredWorld:updateOcclusion(player.x, player.y, dt)
@@ -860,5 +890,29 @@ root:schedule(function(dt)
 
   return false
 end)
+
+package.loaded.__yg_dev = {
+  world = world,
+  player = player,
+  worldRoot = worldRoot,
+  hud = hud,
+  spriteLayer = spriteLayer,
+  atmosphere = atmosphere,
+  teleport = teleportTo,
+  setStarted = function(flag)
+    started = flag and true or false
+    creator:setVisible(not started)
+    worldRoot.visible = started
+    hud.root.visible = started
+  end,
+  setAtmosphere = function(modeId)
+    return atmosphere:setMode(modeId)
+  end,
+  setSeason = function(seasonId)
+    local s = spriteLayer.wind and spriteLayer.wind:setSeason(seasonId)
+    if s and spriteLayer.flora then spriteLayer.flora:setSeason(s.id) end
+    return s
+  end,
+}
 
 print("[永昌古渡] ready")

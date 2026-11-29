@@ -133,6 +133,68 @@ function InteractiveFlora:addTuft(parent, kind, x, y)
   return tuft
 end
 
+function InteractiveFlora:addCustomTuft(parent, texPath, x, y, opts)
+  if not texPath or not Dora.Content:exist(texPath) then return nil end
+  opts = opts or {}
+  local cols, rows = 2, 3
+  local grid = Dora.Grid(texPath, cols, rows)
+  if not grid then return nil end
+  grid.filter = "Point"
+  local tint = opts.tint or SEASON_TINTS[self.seasonId] or 0xffffff
+  grid.color3 = S.ink(tint):toColor3()
+
+  local tl = grid:getPos(1, 1)
+  local br = grid:getPos(cols + 1, rows + 1)
+  local texW = math.abs(br.x - tl.x)
+  local texH = math.abs(tl.y - br.y)
+
+  local px = math.floor(x + 0.5)
+  local py = math.floor(y + 0.5)
+  if (math.floor(texW + 0.5) % 2) == 1 then px = px + 0.5 end
+  local holder = Dora.Node()
+  holder.position = V(px, py + texH * 0.5)
+  holder.order = opts.order or math.floor(10000 - py)
+  holder:addChild(grid)
+  parent:addChild(holder)
+
+  local baseX, baseY = {}, {}
+  for iy = 1, rows + 1 do
+    baseX[iy], baseY[iy] = {}, {}
+    for ix = 1, cols + 1 do
+      local p = grid:getPos(ix, iy)
+      baseX[iy][ix] = p.x
+      baseY[iy][ix] = p.y
+    end
+  end
+
+  local tuft = {
+    holder = holder,
+    grid = grid,
+    cols = cols,
+    rows = rows,
+    baseX = baseX,
+    baseY = baseY,
+    kind = opts.kind or "custom",
+    x = px,
+    y = py,
+    radius = opts.radius or 20,
+    windAmp = opts.windAmp or 1.0,
+    maxBend = opts.maxBend or 2.8,
+    stiff = opts.stiff or 5.6,
+    damp = opts.damp or 6.0,
+    petal = opts.petal or 0x8ad074,
+    phase = (px * 0.023 + py * 0.017),
+    bend = 0,
+    vel = 0,
+    rustle = 0,
+    active = false,
+    burstCd = 0,
+    lastApplied = 999,
+  }
+  self.tufts[#self.tufts + 1] = tuft
+  return tuft
+end
+
 function InteractiveFlora:spawnRustle(x, y, color, dirX)
   if not self.pDraw or #self.particles >= 20 then return end
   for k = 1, 2 do

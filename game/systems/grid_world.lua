@@ -589,7 +589,20 @@ function World:buildMountainZone()
     portals = {
       { gx = 40, gy = 5, r = 1.8, to = "home", spawn = { 22, 61 }, label = "沿瑶溪土径下山 · 返回永昌古渡" },
     },
-    npcs = {},
+    npcs = {
+      {
+        id = "lin_kiln", name = "林窑师", role = "瑶溪瓯窑龙窑匠人", gx = 68, gy = 26,
+        emote = "sparkle", patrolSpan = 22,
+        app = { hairStyle = 5, hairColor = 5, skinColor = 3, shirtColor = 2, pantsColor = 1 },
+        say = "东岸这座依坡而建的瓯窑古龙窑，烧的正是温州缥瓷青釉！旁边的黄土坡盛产细腻瓷土，窑火正旺着呢！",
+      },
+      {
+        id = "zhu_woodman", name = "阿竹", role = "瑶溪山樵", gx = 44, gy = 17,
+        emote = "music", patrolSpan = 34,
+        app = { hairStyle = 1, hairColor = 1, skinColor = 3, shirtColor = 3, pantsColor = 2 },
+        say = "听见山风吹过竹梢和瀑布水声了吗？往西北是青石采场，过溪沿古石阶上去就是千佛石塔和观瀑凉亭！",
+      },
+    },
   }
   for _, row in ipairs(z.grid) do
     for _, cell in ipairs(row) do

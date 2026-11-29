@@ -10,6 +10,7 @@ local WindFoliage = require("systems.wind_foliage")
 local InteractiveFlora = require("systems.interactive_flora")
 local Livestock = require("systems.livestock")
 local MountainWater = require("systems.mountain_water")
+local Emotes = require("systems.emotes")
 local V = Dora.Vec2
 
 local SpriteLayer = {}
@@ -23,6 +24,7 @@ function SpriteLayer.new(parent, layeredWorld)
     overhangNode = layeredWorld and layeredWorld.l4_overhang or Dora.Node(),
     wind = WindFoliage.new(layeredWorld and layeredWorld.l5_lighting or nil),
     flora = InteractiveFlora.new(layeredWorld and layeredWorld.l5_lighting or nil),
+    emotes = Emotes.new(layeredWorld and layeredWorld.l5_lighting or nil),
     livestock = Livestock.new(
       layeredWorld and layeredWorld.l3_ysort or Dora.Node(),
       layeredWorld and layeredWorld.l5_lighting or nil
@@ -147,12 +149,58 @@ local function addExterior(self, z, world)
     end
   end
 
+  local FLORA_PATH_MAP = {
+    ["flora_tall_grass.png"] = "tall_grass",
+    ["flora_fern.png"] = "fern",
+    ["flora_wildflower_white.png"] = "wf_white",
+    ["flora_wildflower_blue.png"] = "wf_blue",
+    ["flora_camellia.png"] = "camellia",
+    ["flora_shrub.png"] = "shrub",
+    ["flora_iris_reeds.png"] = "iris",
+    ["flora_moss_fern_pebble.png"] = "moss_fern",
+  }
+
+  local function matchFloraKind(path)
+    if not path then return nil end
+    for suffix, kind in pairs(FLORA_PATH_MAP) do
+      if path:sub(-#suffix) == suffix then return kind end
+    end
+    return nil
+  end
+
+  local function isWindPlantProp(path)
+    if not path then return false, false end
+    if path:find("fence") then return false, false end
+    if path:find("bamboo") then return true, true end
+    if path:find("pine") or path:find("blossom") or path:find("canopy") or path:find("willow") then
+      return true, false
+    end
+    return false, false
+  end
+
   for _, group in ipairs(scenery) do
+    local isBambooGrp = group[1] and group[1]:find("bamboo") ~= nil
     for i = 2, #group do
       local x, y = World.tileCenter(group[i][1], group[i][2])
       if group.flat then
-        local sprite = makeSpriteScale(group[1], x, y, 1, 0.5, 0.5, 2, scenery.vegetationTint)
-        if sprite then self.groundNode:addChild(sprite) end
+        if self.flora and group[1]:find("grass") then
+          self.flora:addCustomTuft(self.groundNode, group[1], x, y - 10, {
+            order = 2, windAmp = 0.75, maxBend = 2.4, radius = 18,
+            tint = scenery.vegetationTint, petal = 0x86c970,
+          })
+        else
+          local sprite = makeSpriteScale(group[1], x, y, 1, 0.5, 0.5, 2, scenery.vegetationTint)
+          if sprite then self.groundNode:addChild(sprite) end
+        end
+      elseif self.wind and isBambooGrp then
+        self.wind:addSwaySprite(self.objNode, {
+          texPath = group[1], x = x, y = y - 8, scale = 1.0,
+          anchorX = 0.5, anchorY = 0.0, order = math.floor(10000 - y),
+          cols = 4, rows = 5, ampX = 2.5, ampY = 0.65,
+          freq = 1.55, phase = i * 0.73,
+          isBamboo = true, emitLeaves = (i % 3 == 0),
+          leafColor = 0x8ad472, tint = scenery.vegetationTint,
+        })
       else
         self:addSceneObj(makeSpriteScale(group[1], x, y - 8, 1, 0.5, 0, math.floor(10000 - y), scenery.vegetationTint))
       end
@@ -169,15 +217,42 @@ local function addExterior(self, z, world)
   end
   local village = "assets/sw/village/"
   for _, grove in ipairs(scenery.trees or {}) do
-    local prefix = village .. "wenzhou_" .. grove[1]
+    local kind = grove[1]
+    local prefix = village .. "wenzhou_" .. kind
+    local isWillow = kind:find("willow") ~= nil
+    local leafCol = kind:find("white_peach") and 0xfff8f2
+      or (kind:find("peach") and 0xffbfd4
+      or (kind:find("tallow") and 0xe07b3c
+      or (kind:find("ougan") and 0xf2b544 or nil)))
     for i = 2, #grove do
       local x, y = World.tileCenter(grove[i][1], grove[i][2])
       local order = math.floor(10000 - y)
       if scenery.contactShadow then
         addContactShadow(self.groundNode, scenery.contactShadow, x + 10, y + 5, 57, 24)
       end
-      self:addSceneObj(makeSpriteScale(prefix .. "_trunk.png", x, y, 1, 0.5, 0, order, scenery.vegetationTint))
-      self:addSceneObj(makeSpriteScale(prefix .. "_canopy.png", x, y, 1, 0.5, 0, order + 1, scenery.vegetationTint))
+      local spTrunk = self:addSceneObj(makeSpriteScale(prefix .. "_trunk.png", x, y, 1, 0.5, 0, order, scenery.vegetationTint))
+      if self.wind then
+        local cg = self.wind:addSwaySprite(self.objNode, {
+          texPath = prefix .. "_canopy.png", x = x, y = y, scale = 1.0,
+          anchorX = 0.5, anchorY = 0.0, order = order + 1,
+          cols = 6, rows = 5,
+          ampX = isWillow and 3.0 or 2.2,
+          ampY = isWillow and 0.85 or 0.55,
+          freq = isWillow and 1.25 or 1.45,
+          phase = i * 0.91 + x * 0.01,
+          isWillow = isWillow,
+          emitLeaves = (i % 2 == 0),
+          leafColor = leafCol,
+          tint = scenery.vegetationTint,
+        })
+        if cg and self.layered then
+          self.layered:registerOverhangNode({ cg, spTrunk }, {
+            x1 = x - 52, y1 = y + 18, x2 = x + 52, y2 = y + 112, fade = 0.44,
+          })
+        end
+      else
+        self:addSceneObj(makeSpriteScale(prefix .. "_canopy.png", x, y, 1, 0.5, 0, order + 1, scenery.vegetationTint))
+      end
     end
   end
   for _, bridge in ipairs(scenery.bridges or {}) do
@@ -216,7 +291,21 @@ local function addExterior(self, z, world)
       addContactShadow(self.groundNode, scenery.contactShadow, x + 9, y + 13, baseSp.width * baseSp.scaleX * 1.16, 55)
     end
     if st.roof then
-      if self.layered then
+      local isPlantRoof = st.swayRoof or (st.roof and st.roof:find("blossom") ~= nil)
+      if isPlantRoof and self.wind then
+        local fb = st.fadeBox
+        local box = fb and { x1 = x + fb[1], y1 = y + fb[2], x2 = x + fb[3], y2 = y + fb[4], fade = fb[5] or 0.38 } or nil
+        local cg = self.wind:addSwaySprite(self.overhangNode, {
+          texPath = st.roof, x = x, y = y, scale = st.scale or 1.0,
+          anchorX = 0.5, anchorY = 0.0, order = 8,
+          cols = 6, rows = 5, ampX = 2.4, ampY = 0.65,
+          freq = 1.45, emitLeaves = true,
+          leafColor = st.leafColor or 0xfff8f0, tint = tint,
+        })
+        if cg and box and self.layered then
+          self.layered:registerOverhangNode(baseSp and { cg, baseSp } or cg, box)
+        end
+      elseif self.layered then
         local fb = st.fadeBox
         local box = fb and { x1 = x + fb[1], y1 = y + fb[2], x2 = x + fb[3], y2 = y + fb[4], fade = fb[5] or 0.38 } or nil
         local roofWidth = st.scale and baseSp and baseSp.width * st.scale or nil
@@ -238,18 +327,50 @@ local function addExterior(self, z, world)
       end
     end
   end
-  for _, pr in ipairs(scenery.props or {}) do
+  for idx, pr in ipairs(scenery.props or {}) do
     local x, y = World.tileCenter(pr[2], pr[3])
     local order = math.floor(10000 - (y + (pr.sill or 6)))
-    local sp = makeSpriteScale(pr[1], x, y, pr.scale or 1, 0.5, 0, order, pr.tint or scenery.propTint)
-    if sp then
-      if pr.flipX then sp.scaleX = -sp.scaleX end
-      self:addSceneObj(sp)
-      if pr.fadeBox and self.layered then
+    local floraKind = matchFloraKind(pr[1])
+    local isWindProp, isBambooProp = isWindPlantProp(pr[1])
+    if floraKind and self.flora then
+      self.flora:addTuft(self.objNode, floraKind, x, y)
+    elseif pr[1] and pr[1]:find("cliff_flower") and self.flora then
+      self.flora:addCustomTuft(self.objNode, pr[1], x, y, {
+        order = order, windAmp = 1.0, maxBend = 2.6, radius = 18,
+        petal = pr[1]:find("pink") and 0xffb8cc or 0xfff8e8,
+      })
+    elseif isWindProp and self.wind then
+      local cg = self.wind:addSwaySprite(self.objNode, {
+        texPath = pr[1], x = x, y = y, scale = pr.scale or 1.0,
+        flipX = pr.flipX, anchorX = 0.5, anchorY = 0.0, order = order,
+        cols = isBambooProp and 4 or 6,
+        rows = isBambooProp and 4 or 5,
+        ampX = isBambooProp and 2.8 or 2.0,
+        ampY = isBambooProp and 0.7 or 0.5,
+        freq = isBambooProp and 1.65 or 1.3,
+        phase = idx * 0.71 + x * 0.015,
+        isBamboo = isBambooProp,
+        emitLeaves = (idx % (isBambooProp and 5 or 2) == 0),
+        leafColor = isBambooProp and 0x86d672 or nil,
+        tint = pr.tint or scenery.propTint,
+      })
+      if cg and pr.fadeBox and self.layered then
         local fb = pr.fadeBox
-        self.layered:registerOverhangNode(sp, {
+        self.layered:registerOverhangNode(cg, {
           x1 = x + fb[1], y1 = y + fb[2], x2 = x + fb[3], y2 = y + fb[4], fade = fb[5] or 0.36,
         })
+      end
+    else
+      local sp = makeSpriteScale(pr[1], x, y, pr.scale or 1, 0.5, 0, order, pr.tint or scenery.propTint)
+      if sp then
+        if pr.flipX then sp.scaleX = -sp.scaleX end
+        self:addSceneObj(sp)
+        if pr.fadeBox and self.layered then
+          local fb = pr.fadeBox
+          self.layered:registerOverhangNode(sp, {
+            x1 = x + fb[1], y1 = y + fb[2], x2 = x + fb[3], y2 = y + fb[4], fade = fb[5] or 0.36,
+          })
+        end
       end
     end
   end
@@ -335,6 +456,9 @@ function SpriteLayer:rebuild(z, world)
   if self.flora then
     self.flora:clear()
     self.flora.pDraw = self.layered and S.draw(self.layered.l5_lighting, 6) or nil
+  end
+  if self.emotes then
+    self.emotes:rebind(self.layered and self.layered.l5_lighting or nil)
   end
   if self.livestock then
     self.livestock:clear()
@@ -988,7 +1112,13 @@ function SpriteLayer:rebuild(z, world)
     end
   end
 
-  -- 6. 温州 NPC（16帧自然走路散步，与主角同处 L3 Y-Sort 层！）
+  -- 6. 温州 NPC（16帧自然走路散步，靠近主角主动转身挥手冒可爱像素表情！）
+  local NPC_EMOTES = {
+    su_shop = "happy", lin_dyer = "sparkle", chen_ferry = "music",
+    chen_farmer = "happy", ahai_fisher = "fish", wang_smith = "sparkle",
+    mei_herder = "heart", alan = "exclaim", fort_watch = "happy",
+    fort_resident = "music", zhou = "lantern", yu_dyer = "heart",
+  }
   for idx, npc in ipairs(z.npcs or {}) do
     local nx, ny = World.tileCenter(npc.gx, npc.gy)
     local actor = PixelCharacter.new(self.objNode, npc.app and npc.app.shirtColor or 2, z.id == "harbor" and npc.id or nil)
@@ -996,8 +1126,53 @@ function SpriteLayer:rebuild(z, world)
     self.npcActors[#self.npcActors + 1] = {
       actor = actor, npc = npc, homeX = nx, homeY = ny, x = nx, y = ny,
       dir = "down", phase = idx * 1.7, moveTimer = 2.0 + idx * 0.7, walking = false,
-      targetX = nx,
+      targetX = nx, greetCd = 0, hopTimer = 0,
+      emoteKind = npc.emote or NPC_EMOTES[npc.id] or "happy",
+      idleEmoteTimer = 5.0 + idx * 2.3,
     }
+  end
+end
+
+function SpriteLayer:showEmote(target, kind, dur, offsetY)
+  if self.emotes then
+    self.emotes:show(target, kind, dur, offsetY)
+  end
+end
+
+function SpriteLayer:greetNearbyNpcs(playerX, playerY, radius)
+  local r2 = (radius or 160) ^ 2
+  local greeted = 0
+  local replyEmotes = { "heart", "happy", "music", "sparkle" }
+  for i, entry in ipairs(self.npcActors) do
+    local dx, dy = playerX - entry.x, playerY - entry.y
+    if dx * dx + dy * dy <= r2 then
+      entry.walking = false
+      entry.moveTimer = 2.2
+      entry.hopTimer = 0.36
+      entry.greetCd = 6.0
+      if math.abs(dx) > math.abs(dy) then
+        entry.dir = dx >= 0 and "right" or "left"
+      else
+        entry.dir = dy >= 0 and "up" or "down"
+      end
+      if self.emotes then
+        self.emotes:show(entry, replyEmotes[(i % #replyEmotes) + 1], 2.2, 42)
+      end
+      greeted = greeted + 1
+    end
+  end
+  return greeted
+end
+
+function SpriteLayer:reactNpc(npcId, emoteKind)
+  for _, entry in ipairs(self.npcActors) do
+    if entry.npc and entry.npc.id == npcId then
+      entry.hopTimer = 0.34
+      if self.emotes then
+        self.emotes:show(entry, emoteKind or entry.emoteKind or "happy", 2.2, 42)
+      end
+      return
+    end
   end
 end
 
@@ -1014,13 +1189,16 @@ function SpriteLayer:update(dt, windMult, playerX, playerY)
   self.clock = self.clock + dt
   if self.mountainWater then self.mountainWater:update(dt) end
   if self.wind then
-    self.wind:update(dt, windMult or 1.0)
+    self.wind:update(dt, windMult or 1.0, playerX, playerY)
   end
   if self.flora then
     self.flora:update(dt, playerX, playerY, windMult or 1.0, self.npcActors)
   end
   if self.livestock then
     self.livestock:update(dt)
+  end
+  if self.emotes then
+    self.emotes:update(dt)
   end
   -- 南岸永昌古渡大乌篷舟 & 溪畔渔家小舴艋舟随水波温柔轻晃（整数像素防闪烁）
   if self.boatSprite and self.boatBaseY then
@@ -1051,21 +1229,58 @@ function SpriteLayer:update(dt, windMult, playerX, playerY)
   end
 
   for _, entry in ipairs(self.npcActors) do
-    entry.moveTimer = entry.moveTimer - dt
-    if entry.moveTimer <= 0 then
-      entry.walking = not entry.walking
-      if entry.walking then
-        local span = entry.npc.patrolSpan or 44
-        entry.targetX = entry.homeX + (entry.x > entry.homeX and -span or span)
-        entry.dir = entry.targetX > entry.x and "right" or "left"
-        entry.moveTimer = 2.2
-      else
-        entry.dir = "down"
-        entry.moveTimer = 2.8 + (entry.phase % 2)
+    entry.greetCd = math.max(0, (entry.greetCd or 0) - dt)
+    entry.hopTimer = math.max(0, (entry.hopTimer or 0) - dt)
+    entry.idleEmoteTimer = (entry.idleEmoteTimer or 8) - dt
+
+    -- 主角走近 NPC 时，NPC 停下转身、欢快小跳并冒出可爱打招呼气泡！
+    local nearPlayer = false
+    if playerX and playerY then
+      local pdx, pdy = playerX - entry.x, playerY - entry.y
+      if pdx * pdx + pdy * pdy < 86 * 86 then
+        nearPlayer = true
+        entry.walking = false
+        if math.abs(pdx) > math.abs(pdy) then
+          entry.dir = pdx >= 0 and "right" or "left"
+        else
+          entry.dir = pdy >= 0 and "up" or "down"
+        end
+        if entry.greetCd <= 0 then
+          entry.greetCd = 11.0
+          entry.hopTimer = 0.34
+          if self.emotes then
+            self.emotes:show(entry, entry.emoteKind or "happy", 2.1, 42)
+          end
+        end
+      end
+    end
+
+    if not nearPlayer then
+      if entry.idleEmoteTimer <= 0 then
+        entry.idleEmoteTimer = 14.0 + (entry.phase % 6)
+        if self.emotes and playerX and playerY then
+          local ddx, ddy = playerX - entry.x, playerY - entry.y
+          if ddx * ddx + ddy * ddy < 360 * 360 then
+            self.emotes:show(entry, entry.emoteKind or "music", 1.9, 42)
+          end
+        end
+      end
+      entry.moveTimer = entry.moveTimer - dt
+      if entry.moveTimer <= 0 then
+        entry.walking = not entry.walking
+        if entry.walking then
+          local span = entry.npc.patrolSpan or 44
+          entry.targetX = entry.homeX + (entry.x > entry.homeX and -span or span)
+          entry.dir = entry.targetX > entry.x and "right" or "left"
+          entry.moveTimer = 2.2
+        else
+          entry.dir = "down"
+          entry.moveTimer = 2.8 + (entry.phase % 2)
+        end
       end
     end
     local moving = false
-    if entry.walking then
+    if entry.walking and not nearPlayer then
       local dx = entry.targetX - entry.x
       if math.abs(dx) > 2 then
         local nextX = entry.x + (dx > 0 and 1 or -1) * math.min(math.abs(dx), 26 * dt)
@@ -1081,7 +1296,8 @@ function SpriteLayer:update(dt, windMult, playerX, playerY)
         entry.dir = "down"
       end
     end
-    entry.actor:update(dt, entry.x, entry.y, entry.dir, moving, 0, nil)
+    local hopY = entry.hopTimer > 0 and math.floor(math.sin((entry.hopTimer / 0.36) * math.pi) * 6 + 0.5) or 0
+    entry.actor:update(dt, entry.x, entry.y + hopY, entry.dir, moving, 0, nil, nil, entry.y)
   end
 end
 
