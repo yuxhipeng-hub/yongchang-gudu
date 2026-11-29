@@ -1,0 +1,23 @@
+*.zip
+*.rar
+*.7z
+__pycache__/
+*.py[cod]
+.dora/
+.vscode/
+.idea/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+制作源/待入库/*.jpg
+制作源/待入库/*.png
+
+# Local virtualenvs, snapshots, heavy tool binaries & historical deliveries
+实验_岩壁管线_20261126/.venv/
+实验_岩壁管线_20261126/tools/libresprite/
+快照/
+交付/
+制作源/开源参考/
+*.mp4
